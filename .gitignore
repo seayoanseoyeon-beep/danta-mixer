@@ -1,6 +1,6 @@
 px.npz
 fakes.json
-app.json
-report.json
+/app.json
+/report.json
 __pycache__/
 *.log
