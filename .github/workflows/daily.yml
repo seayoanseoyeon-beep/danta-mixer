@@ -1,0 +1,40 @@
+name: 새벽 계산과 사이트 올리기
+on:
+  schedule:
+    - cron: '43 18 * * 0-4'   # 한국 시간 월~금 03:43
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: daily
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install numpy numba requests
+      - name: 시세 받고 규칙 100만 개 채점
+        run: python nightly.py || (sleep 300 && python nightly.py)
+      - name: 손잡이 화면 자료
+        run: python mixer.py
+      - run: cp app.json report.json site/
+      - name: 기록 남기기
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json site/app.json site/report.json
+          git commit -m "자료 갱신 $(TZ=Asia/Seoul date +%F)" || true
+          git pull --rebase && git push
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: deploy
+        uses: actions/deploy-pages@v4

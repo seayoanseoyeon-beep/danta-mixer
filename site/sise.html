@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>여덟시 시세표</title>
+<meta name="claude:search" content="코스피200과 코스닥 시총 상위 100종목을 대상으로 매매 규칙 100만 개를 매일 밤 채점하고 아침에 보여 주는 신문 시세표 모양의 페이지. 오늘의 신호, 걸러진 과정, 운으로 나올 수 있는 점수와의 비교 그래프, 영상 속 단타 매매법 성적, 관련 논문, 모의투자 자동 주문 안내가 있다.">
+<meta name="robots" content="noindex"><link rel="icon" href="icon-192.png"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@400;600;800&family=Song+Myung&display=swap">
+<style>
+/* 1990년대 신문 증권면: 갱지, 먹컷 제목, 괘선, 오르면 빨강 내리면 파랑 */
+:root{color-scheme:light dark;--bg:light-dark(#e6e6e2,#161718);--ink:light-dark(#141414,#e8e7e2);--sub:light-dark(#4c4c49,#aeada7);--rule:light-dark(#9b9b95,#55565a);--cut:light-dark(#141414,#050505);--cutink:#f1f0ea;--up:light-dark(#b8141a,#ff7b74);--dn:light-dark(#1747a0,#86b0ff);--tint:light-dark(#d8d8d2,#232527)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 "Gothic A1","Apple SD Gothic Neo",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:break-word;font-variant-numeric:tabular-nums}
+::selection{background:var(--ink);color:var(--bg)}
+main,header{max-width:1120px;margin:auto;padding-inline:16px}
+h1,h2{font-family:"Song Myung","AppleMyungjo",serif;font-weight:400;text-wrap:balance;margin:0}
+h2{font-size:clamp(25px,4.4vw,34px);line-height:1.2;margin:0 0 10px}
+section{border-top:3px double var(--ink);padding:22px 0 0;margin-top:44px}
+p{margin:0 0 12px;max-width:42em}.sub{color:var(--sub);font-size:14px;line-height:1.55}
+table{border-collapse:collapse;width:100%}th{font-weight:600;font-size:13px;color:var(--sub);text-align:left}th,td{border-bottom:1px solid var(--rule);padding:8px 6px 7px;vertical-align:top}th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}
+.r{text-align:right}.up{color:var(--up)}.dn{color:var(--dn)}b,strong{font-weight:800}
+a{color:inherit;text-underline-offset:3px;text-decoration-thickness:1px}a:focus-visible,button:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding-top:16px}.mast{display:flex;justify-content:space-between;align-items:end;gap:12px;border-bottom:1px solid var(--ink);padding-bottom:8px}
+.mast b{font:400 24px/1 "Song Myung",serif;white-space:nowrap}.mast span{font-size:14px;text-align:right;line-height:1.35}
+.idx{display:flex;flex-wrap:wrap;gap:2px 20px;font-size:15px;padding:8px 0;border-bottom:3px double var(--ink);margin-bottom:14px}
+.cut{position:relative;background:var(--cut);color:var(--cutink);padding:clamp(24px,5vw,46px) clamp(16px,4vw,40px) clamp(22px,4vw,38px);background-image:radial-gradient(#5a5a56 .9px,transparent 1.2px);background-size:6px 6px;overflow:hidden}
+.cut::before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,var(--cut) 35%,transparent 100%)}
+.cut>*{position:relative}.cut h1{font-size:clamp(34px,8.4vw,68px);line-height:1.14;letter-spacing:-.02em;max-width:10.5em}
+.cut p{margin:16px 0 0;max-width:31em;font-size:16px}
+.stamp{position:absolute;right:clamp(6px,3vw,40px);bottom:clamp(6px,2vw,24px);width:clamp(104px,21vw,214px);animation:press .38s .45s cubic-bezier(.2,.9,.3,1) both}
+@keyframes press{from{transform:scale(1.35);opacity:0;filter:blur(3px)}}
+@media(max-width:640px){.cut{padding-bottom:128px}}
+.late{background:var(--tint);padding:10px 14px;margin:0 0 14px;font-weight:600}
+</style>
+<header>
+ <p style="margin:0 0 10px"><a href="./">← 단타 손잡이로</a></p><div class="mast"><b>여덟시 시세표</b><span id="day">시세표를 펴는 중입니다</span></div>
+ <div class="idx" id="idx">&nbsp;</div><p class="late" id="late" hidden></p>
+ <div class="cut"><h1 id="head">밤새 채점한 결과를 가져오고 있습니다</h1><p id="lead"></p><img class="stamp" id="stamp" alt="" hidden></div>
+</header>
+<main>
+<style>
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 6px}.tools button{font:600 15px/1 "Gothic A1",sans-serif;min-height:44px;padding:0 14px;background:none;color:var(--ink);border:1px solid var(--ink);cursor:pointer}.tools button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.tools button:active{transform:translateY(1px)}
+#sig td{line-height:1.4}#sig small,#rules small{display:block;font-size:13px;color:var(--sub)}#sig a{font-size:13px}
+@media(min-width:900px){#sigwrap{columns:2;column-gap:28px;column-rule:1px solid var(--rule)}#sigwrap table{break-inside:auto}#sig tr{break-inside:avoid}}
+</style>
+<section style="border:0;margin-top:14px"><h2 id="sigh">오늘의 시세표</h2><p class="sub" id="sign"></p><div class="tools" id="tools" role="group" aria-label="종목 거르기"></div><div id="sig"></div></section>
+
+<style>
+.fun{display:grid;gap:0;margin:0;padding:0;list-style:none}.fun li{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:2px 16px;align-items:center;border-bottom:1px solid var(--rule);padding:9px 0}
+.fun strong{font:400 clamp(24px,4.6vw,36px)/1 "Song Myung",serif}.fun span{font-size:15px}.fun i{grid-column:1/-1;height:7px;background:var(--ink);display:block;min-width:1px}.fun li:last-child i{background:var(--up)}
+</style>
+<section><h2 id="funh">100만 개가 걸러진 과정</h2><ol class="fun" id="fun"></ol><p class="sub" id="funn" style="margin-top:12px"></p></section>
+
+<style>.chart{position:relative}.chart svg{display:block;width:100%;height:auto;overflow:visible}.chart text{font:600 13px "Gothic A1",sans-serif;fill:var(--ink)}.chart .ax{fill:var(--sub);font-weight:400}.key{display:flex;gap:18px;font-size:14px;margin:4px 0 8px;flex-wrap:wrap}.key svg{width:22px;height:13px;vertical-align:-1px;margin-right:5px}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.45;padding:6px 9px;white-space:nowrap}</style>
+<section><h2 id="wallh">운으로도 이만큼은 나옵니다</h2><p id="walln"></p><div class="key"><span><svg><rect width="22" height="13" fill="var(--ink)"/></svg>진짜 시장</span><span><svg><rect width="22" height="13" fill="url(#hat)" stroke="var(--ink)"/></svg>날짜를 어긋나게 한 가짜 시장 (평균)</span></div><div class="chart" id="chart"></div><p class="sub">가로는 시장 평균을 이긴 정도(t값), 세로는 규칙 수이며 로그 눈금입니다.</p></section>
+
+<style>#vid .bar{position:relative;height:8px;background:var(--tint);margin-top:6px}#vid .bar i{position:absolute;right:0;top:0;height:100%;background:var(--dn)}</style>
+<section><h2 id="vidh">영상 속 매매법 성적표</h2><p id="vidn"></p><div id="vid"></div><p class="sub" id="orbn" style="margin-top:12px"></p></section>
+
+<style>#rules{display:grid;gap:0 32px}@media(min-width:820px){#rules{grid-template-columns:1fr 1fr}}#rules article{border-top:1px solid var(--ink);padding:14px 0 20px}#rules h3{font-size:17px;line-height:1.4;margin:0 0 4px;font-weight:800}#rules table{margin-top:8px}#rules td,#rules th{padding-block:5px}</style>
+<section><h2>지켜보는 규칙</h2><p id="rulen"></p><div id="rules"></div></section>
+
+<style>.pap{list-style:none;margin:0;padding:0}.pap li{border-bottom:1px solid var(--rule);padding:12px 0;display:grid;gap:2px 24px}.pap a{font-weight:800;line-height:1.4}@media(min-width:820px){.pap li{grid-template-columns:5fr 6fr}}.pap small{display:block;font-size:13px;color:var(--sub);font-weight:400;margin-top:2px}</style>
+<section><h2>이 규칙들의 근거가 된 논문</h2><ul class="pap" id="pap"></ul></section>
+
+<style>.steps{margin:0;padding-left:1.4em;max-width:44em}.steps li{margin-bottom:8px;padding-left:4px}code{background:var(--tint);padding:1px 5px;font-size:.92em;overflow-wrap:anywhere}</style>
+<section><h2>모의투자 자동 주문</h2><p>주문은 이 페이지가 아니라 내 컴퓨터에서 도는 프로그램이 넣습니다. 한국투자증권 모의투자 서버만 연결되어 있어 실제 돈은 움직이지 않습니다.</p>
+<ol class="steps"><li>한국투자증권에서 모의투자를 신청하고 KIS Developers에서 모의투자용 앱키를 받습니다.</li><li><a href="mock-trader.zip">모의투자 프로그램</a>을 내려받아 풀고 <code>config.example.json</code>을 <code>config.json</code>으로 복사해 앱키와 모의계좌 번호를 적습니다. 이 값은 다른 곳에 보내지 마세요.</li><li><code>1_연결확인.bat</code>으로 잔고가 보이는지 확인합니다.</li><li><code>2_자동실행_등록.bat</code>을 한 번 누르면 평일 새벽 검토와 아침 주문이 등록됩니다. 그 시간에 컴퓨터가 켜져 있어야 합니다.</li></ol>
+<p class="sub">종목당 50만 원, 동시에 10종목까지, 하루 평가금액이 2% 줄면 매수를 멈춥니다. 폴더에 <code>STOP</code>이라는 파일을 만들어도 멈춥니다. 모두 <code>config.json</code>에서 바꿀 수 있습니다.</p></section>
+
+<section><h2>읽기 전에 알아 둘 한계</h2>
+<p><b>종목</b> 코스피200은 거래소 공식 명단이 아니라 매달 다시 뽑은 시가총액 상위 200개입니다. 코스닥100은 지금 거래소가 내는 대표 지수(코스닥150)와 달라 시가총액 상위 100개로 정했습니다.</p>
+<p><b>상장폐지</b> 이미 사라진 회사의 시세는 구할 수 없어 과거 성적이 실제보다 좋게 나왔을 수 있습니다.</p>
+<p><b>비용</b> <span id="cost"></span></p>
+<p><b>단타</b> 하루 안의 순서는 일봉으로 알 수 없습니다. 같은 날 손절과 익절에 모두 닿으면 손절로 계산했습니다.</p>
+<p>규칙의 채점 결과이며 매수 권유가 아닙니다. 과거 성적은 앞으로의 수익을 보장하지 않습니다.</p>
+<p class="sub" id="foot" style="padding-bottom:48px"></p></section>
+</main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="hat" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="5" fill="var(--ink)"/></pattern></defs></svg>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),n0=x=>Number(x).toLocaleString('ko-KR'),
+pc=(x,d=2)=>x==null?'—':(x>0?'+':x<0?'−':'')+(Math.abs(x)*100).toFixed(d)+'%',cl=x=>x>0?'up':x<0?'dn':'',ar=x=>(x>0?'▲':x<0?'▼':'')+(Math.abs(x)*100).toFixed(2)+'%',
+day=d=>{d=String(d);const t=new Date(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8));return `${t.getFullYear()}년 ${t.getMonth()+1}월 ${t.getDate()}일 ${'일월화수목금토'[t.getDay()]}요일`},md=d=>`${+String(d).slice(4,6)}월 ${+String(d).slice(6,8)}일`;
+const PAP=[
+['오버나이트 수익률은 다음 달 수익률을 거꾸로 예측한다','Cheon, 2020 · 한국 1998–2018','https://koreascience.or.kr/article/JAKO202013150643330.page','야간수익률 상·하위 조건으로 넣었습니다.'],
+['야간 급등과 개별 변동성이 함께 높으면 이후 부진','Cheon, 2023 · 한국','https://koreascience.kr/article/JAKO202332543309190.pdf','변동성·야간수익률을 겹쳐 거르는 조합의 근거입니다.'],
+['밤과 낮의 줄다리기: 야간·일중 모멘텀과 반전','Kongahawatte · 한국 2014–2017','https://journals.sjp.ac.lk/index.php/afr/article/view/7881','다음 날 시가 매도와 당일 종가 매도를 나눠 채점합니다.'],
+['코스피는 장 막판에 반전이 나타난다','KAIST 석사논문, 2021 · 809종목, 2011–2020','https://koasas.kaist.ac.kr/handle/10203/294938','미국식 아침 돌파를 그대로 믿지 않는 이유입니다.'],
+['단기 반전이 모멘텀 수익에 주는 영향','JDQS, 2021 · 한국','https://emerald.com/insight/content/doi/10.1108/JDQS-02-2021-0005/full/html','12개월 모멘텀에서 최근 한 달을 뺐습니다.'],
+['한국 시장 이상현상 148개 재검증','Han·Lee·Kang, 2020','https://www.emerald.com/insight/content/doi/10.1108/JDQS-03-2020-0004/full/pdf?title=market-anomalies-in-the-korean-stock-market','시가총액 가중으로 다시 재면 통계 기준을 넘는 것이 37.8%뿐이었습니다.'],
+['오프닝 레인지 돌파와 주목받는 종목','Zarattini·Barbon·Aziz, 2024 · 미국','https://alexandria.unisg.ch/handle/20.500.14171/122125','원 캔들 전략의 학술판입니다. 거래량이 터진 종목으로 좁힌 조건을 넣었습니다.'],
+['백테스트 과최적화 확률','Bailey 외, 2017','https://escholarship.org/uc/item/4w1110bb','많이 시도할수록 우연한 고득점이 생긴다는 문제를 다룹니다.'],
+['디플레이티드 샤프 비율','Bailey·López de Prado, 2014','https://papers.ssrn.com/abstract=2460551','검토한 밤이 쌓일수록 통과 기준을 높이는 이유입니다.'],
+['데이트레이더의 학습과 성과','Barber 외 · 대만 1992–2006','https://faculty.haas.berkeley.edu/odean/papers/day%20traders/Day%20Trading%20Skill%20110523.pdf','단타 투자자 대다수가 잃었습니다. 기본값을 모의투자로 둔 이유입니다.']];
+$('pap').innerHTML=PAP.map(p=>`<li><div><a href="${p[2]}">${p[0]}</a><small>${p[1]}</small></div><div>${p[3]}</div></li>`).join('');
+let R,flt='all';
+const sigTable=a=>`<table><thead><tr><th>종목</th><th class="r">전일 종가</th><th>사는 조건, 파는 때</th></tr></thead><tbody>${a.map(s=>`<tr><td><b>${esc(s.name)}</b><small>${esc(s.code)} ${s.mk=='KOSPI'?'코스피':'코스닥'}</small></td><td class="r">${n0(s.close)}<small class="${cl(s.chg)}" style="color:${s.chg>0?'var(--up)':s.chg<0?'var(--dn)':''}">${ar(s.chg)}</small></td><td>${esc(s.trigger)}<small>${esc(s.sell)} · <a href="#rule-${s.rule+1}">${s.grade} 규칙 ${s.rule+1}</a></small></td></tr>`).join('')}</tbody></table>`;
+function sig(){const f={all:()=>1,k:s=>s.mk=='KOSPI',q:s=>s.mk!='KOSPI',p:s=>s.grade=='통과'}[flt],a=R.signals.filter(f),two=innerWidth>=900&&a.length>5,h=Math.ceil(a.length/2);
+ $('sig').innerHTML=a.length?(two?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:0 32px">${sigTable(a.slice(0,h))}${sigTable(a.slice(h))}</div>`:sigTable(a)):`<p style="padding:18px 0">${flt=='p'?'오늘 통과한 규칙이 고른 종목은 없습니다.':'해당하는 종목이 없습니다.'}</p>`;
+ $('tools').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f==flt))}
+function tools(){const c=f=>R.signals.filter(f).length;$('tools').innerHTML=[['all','전체',c(()=>1)],['p','통과만',c(s=>s.grade=='통과')],['k','코스피',c(s=>s.mk=='KOSPI')],['q','코스닥',c(s=>s.mk!='KOSPI')]].map(x=>`<button data-f="${x[0]}">${x[1]} ${x[2]}</button>`).join('')}
+$('tools').addEventListener('click',e=>{const b=e.target.closest('button');if(b){flt=b.dataset.f;sig()}});
+function chart(){const W=$('chart').clientWidth||600,H=Math.min(340,Math.max(230,W*.42)),L=W<500?44:58,B=30,T=30,[b0,bw]=R.bins,lo=-10,hi=Math.max(6,Math.ceil(R.wall+.6)),X=v=>L+(v-lo)/(hi-lo)*(W-L-8),mx=Math.max(...R.real,...R.fake),Y=c=>c<1?H-B:H-B-(Math.log10(c)+.25)/(Math.log10(mx)+.4)*(H-B-T);
+ const step=a=>{let p='',on=0;a.forEach((c,i)=>{const v=b0+i*bw;if(v<lo||v>=hi)return;p+=(on?'L':'M')+X(v).toFixed(1)+' '+Y(c).toFixed(1)+'L'+X(v+bw).toFixed(1)+' '+Y(c).toFixed(1);on=1});return p},base=`L${X(hi)} ${H-B}L${X(lo)} ${H-B}Z`,wx=X(R.wall);
+ $('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="진짜 시장과 가짜 시장의 점수 분포. 운의 벽은 ${R.wall}, 진짜 시장에서 끝까지 남은 규칙의 최고점은 ${R.best}입니다.">${[1,10,100,1000,10000].filter(c=>c<mx).map(c=>`<line x1="${L}" x2="${W-8}" y1="${Y(c)}" y2="${Y(c)}" stroke="var(--rule)" stroke-width=".6"/><text class="ax" x="${L-6}" y="${Y(c)+4}" text-anchor="end">${c>=10000?c/10000+'만':n0(c)}</text>`).join('')}
+ <path d="${step(R.real)}${base}" fill="var(--ink)" opacity=".82"/><path d="${step(R.fake)}${base}" fill="var(--bg)" opacity=".45"/><path d="${step(R.fake)}${base}" fill="url(#hat)"/><path d="${step(R.fake)}" fill="none" stroke="var(--bg)" stroke-width="3.5"/><path d="${step(R.fake)}" fill="none" stroke="var(--ink)" stroke-width="1.6"/>
+ <line x1="${wx}" x2="${wx}" y1="14" y2="${H-B}" stroke="var(--up)" stroke-width="3"/><text x="${wx-8}" y="22" text-anchor="end" style="fill:var(--up);font-weight:800;font-size:15px">운의 벽 ${R.wall.toFixed(2)}</text>
+ ${[-10,-5,0,5].map(v=>`<text class="ax" x="${X(v)}" y="${H-8}" text-anchor="middle">${v<0?'−'+-v:v}</text>`).join('')}<line id="cur" y1="${T}" y2="${H-B}" stroke="var(--up)" visibility="hidden"/></svg><div class="tip" id="tip" hidden></div>`;
+ const s=$('chart').firstChild,mv=e=>{const r=s.getBoundingClientRect(),v=lo+((e.clientX-r.left)-L)/(W-L-8)*(hi-lo),i=Math.floor((v-b0)/bw);if(v<lo||v>=hi)return out();const x=X(b0+(i+.5)*bw);$('cur').setAttribute('x1',x);$('cur').setAttribute('x2',x);$('cur').setAttribute('visibility','visible');const t=$('tip');t.hidden=false;t.innerHTML=`t ${(b0+i*bw).toFixed(2)}~${(b0+(i+1)*bw).toFixed(2)}<br>진짜 ${n0(R.real[i])}개<br>가짜 ${n0(R.fake[i])}개`;t.style.left=Math.min(Math.max(0,x+10),W-t.offsetWidth)+'px'},out=()=>{$('tip').hidden=true;$('cur').setAttribute('visibility','hidden')};
+ s.addEventListener('pointermove',mv);s.addEventListener('pointerdown',mv);s.addEventListener('pointerleave',out)}
+function draw(){const r=R,p=r.funnel[6],ps=r.signals.filter(s=>s.grade=='통과').length,pass=r.rules.filter(x=>x.grade=='통과').length,n=r.funnel[0],nn=n>=1e4?n0(n/1e4)+'만':n0(n);
+ $('day').innerHTML=day(r.next)+'<br>'+md(r.asof)+' 종가 기준';const m=r.market;
+ $('idx').innerHTML=`<span>코스피 <b>${m.kospi.toLocaleString('ko-KR',{minimumFractionDigits:2})}</b> <span class="${cl(m.kospi_chg)}">${ar(m.kospi_chg)}</span></span><span>코스닥 <b>${m.kosdaq.toLocaleString('ko-KR',{minimumFractionDigits:2})}</b> <span class="${cl(m.kosdaq_chg)}">${ar(m.kosdaq_chg)}</span></span><span>코스피는 20일선 ${m.ma20?'위':'아래'}, 200일선 ${m.ma200?'위':'아래'}</span>`;
+ $('head').textContent=p?`밤새 ${nn}\u00a0개 중 ${n0(p)}개가 통과했습니다`:`밤새 ${nn}\u00a0개를 검토했고 통과는 없습니다`;
+ $('lead').textContent=ps?`통과한 규칙이 고른 종목은 ${ps}개입니다. 모의투자로만 주문합니다.`:pass?'통과한 규칙은 있지만 오늘 조건에 맞는 종목은 없습니다.':'실제 돈으로 살 근거가 있는 종목은 오늘 없습니다. 아래 표는 아깝게 떨어진 규칙을 모의투자로 지켜보는 종목입니다.';
+ const st=$('stamp');st.src=ps?'pass.png':'none.png';st.alt=ps?'도장: 통과 있음':'도장: 매매 없음';st.hidden=false;
+ const now=new Date(),td=now.getFullYear()*1e4+(now.getMonth()+1)*100+now.getDate();if(+r.next<td){$('late').hidden=false;$('late').textContent=`${md(r.next)}자 시세표입니다. 오늘 자는 아직 도착하지 않았습니다. 휴장일이거나 새벽 검토가 실패했을 수 있습니다.`}else $('late').hidden=true;
+ $('sigh').textContent=`${md(r.next)}에 지켜볼 ${r.signals.length}종목`;$('sign').textContent=ps?'통과는 모든 단계를 넘은 규칙, 관찰은 마지막 단계에서 떨어진 규칙입니다.':'모두 관찰 단계입니다. 우연히 좋아 보인 것일 수 있어 가상으로만 사고팝니다.';tools();sig();
+ const F=['무작위로 뽑은 매매 규칙','거래가 100건 이상 있었던 규칙','세금과 수수료를 빼고도 흑자','시장 평균보다 뚜렷하게 나음 (2016–2022)','2023–2025년에도 계속 나음','운으로 나올 수 있는 점수를 넘음','시험용으로 남겨 둔 2026년 이후에도 흑자'];
+ $('fun').innerHTML=r.funnel.map((c,i)=>`<li><strong>${n0(c)}</strong><span>${F[i]}</span><i style="width:${c/n*100}%"></i></li>`).join('');
+ $('funh').textContent=`${n0(n)}개에서 ${n0(p)}개로`;$('funn').textContent=`충분히 거래된 규칙의 ${(r.lose*100).toFixed(0)}%는 비용을 빼면 손실이었습니다. 만들 수 있는 조합 ${n0(r.space)}개 중에서 매일 밤 다른 ${nn} 개를 뽑고, 지금까지 모두 ${n0(r.trials)}개를 채점했습니다.`;
+ $('walln').textContent=`매수 신호와 실제 수익의 날짜를 일부러 어긋나게 한 가짜 시장 ${r.fakes.length}개에도 똑같은 규칙 ${nn} 개를 돌렸습니다. 아무 의미가 없어야 하는데도 최고점이 ${Math.max(...r.fakes).toFixed(2)}까지 나왔습니다. 그래서 모든 밤을 통틀어 우연히 넘을 확률이 5%가 되도록 벽을 ${r.wall.toFixed(2)}에 세웠고, 진짜 시장에서 여기까지 남은 규칙의 최고점은 ${r.best.toFixed(2)}입니다. ${r.funnel[5]}개가 벽을 넘었습니다. 밤이 쌓일수록 벽은 높아집니다.`;chart();
+ const V=r.video,neg=V.every(v=>v.net<0),all=V.every(v=>v.years.every(y=>y[1]<0)),mxv=Math.max(...V.map(v=>Math.abs(v.net)),Math.abs(r.orb?.net||0));$('vidh').textContent=neg?'영상 속 매매법은 비용을 빼면 모두 손실이었습니다':'영상 속 매매법 성적표';
+ $('vidn').textContent=`유튜브 단타 영상의 설명란과 챕터에서 규칙으로 옮길 수 있는 것만 골라 같은 종목에 적용했습니다.${all?` 2016년부터 ${String(r.asof).slice(0,4)}년까지 한 해도 흑자인 해가 없었습니다.`:''}`;
+ const vr=[...(r.orb?[{name:'원 캔들 (첫 30분 고가 돌파 후 리테스트)',exit:'5분봉 · 손익비 2:1',n:r.orb.n,win:r.orb.win,gross:r.orb.gross,net:r.orb.net,few:1}]:[]),...V];
+ $('vid').innerHTML=`<table><thead><tr><th>매매법</th><th class="r">승률</th><th class="r">비용 전</th><th class="r">비용 후</th></tr></thead><tbody>${vr.map(v=>`<tr><td><b>${esc(v.name)}</b><br><span class="sub">${esc(v.exit)}, ${n0(v.n)}번${v.few?` · ${r.orb.days}일치뿐`:''}</span></td><td class="r">${(v.win*100).toFixed(0)}%</td><td class="r ${cl(v.gross)}">${pc(v.gross)}</td><td class="r ${cl(v.net)}"><b>${pc(v.net)}</b></td></tr>`).join('')}</tbody></table>`;
+ $('orbn').textContent=`숫자는 한 번 거래할 때의 평균입니다. 5분봉은 최근 며칠만 구할 수 있어 원 캔들은 ${r.orb?md(r.orb.from)+'부터':''} 매일 쌓는 중이며 아직 결론을 내리기 이릅니다. 변동성 돌파는 비교용으로 넣었습니다. 영상 자막은 열 수 없어 세부 조건은 해석해서 옮겼습니다. 원 캔들의 손절은 되돌림 봉의 저가로 잡았습니다.`;
+ $('rulen').textContent=`서로 비슷한 규칙은 대표 하나만 남겨 ${r.rules.length}개를 뽑힌 날부터 따로 기록합니다. 과거 점수보다 여기 쌓이는 ‘뽑힌 뒤’ 성적이 진짜 시험입니다.`;
+ $('rules').innerHTML=r.rules.map((x,i)=>`<article id="rule-${i+1}"><h3>규칙 ${i+1}. ${esc(x.when)}</h3><p class="sub" style="margin:0">${esc(x.where)} · ${esc(x.buy)} · ${esc(x.sell)}<br>${x.grade} · t ${x.t.toFixed(2)} · 승률 ${(x.win*100).toFixed(0)}% · 오늘 ${x.today}종목</p><table><thead><tr><th>거래당 평균</th><th class="r">2016–22</th><th class="r">2023–25</th><th class="r">2026–</th><th class="r">뽑힌 뒤</th></tr></thead><tbody><tr><td>비용 후</td>${x.avg.map((v,k)=>`<td class="r"><b class="${cl(v)}">${pc(v,1)}</b><small>${n0(x.ns[k])}건</small></td>`).join('')}<td class="r">${x.live[0]?`<b class="${cl(x.live[1])}">${pc(x.live[1],1)}</b><small>${x.live[0]}건</small>`:'시작 전'}</td></tr></tbody></table></article>`).join('')||'<p>지켜보는 규칙이 없습니다.</p>';
+ const c=r.cost;$('cost').textContent=`매도세 ${(c.tax*100).toFixed(2)}%, 왕복 수수료 ${(c.fee*100).toFixed(2)}%, 체결 오차 왕복 ${(c.slip[0]*100).toFixed(1)}%(코스피)·${(c.slip[1]*100).toFixed(1)}%(코스닥)를 뺐습니다.`;
+ const t=new Date(r.made);$('foot').textContent=`${t.toLocaleString('ko-KR',{month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})}에 만들었습니다. 검토한 밤 ${r.nights}번째. 시세 출처: 네이버페이 증권.`}
+const fail=t=>{if(!R){$('head').textContent='시세표를 불러오지 못했습니다';$('lead').textContent=t}};
+let w=0;new ResizeObserver(()=>{if(R&&Math.abs(innerWidth-w)>8){w=innerWidth;chart();sig()}}).observe(document.body);
+const show=d=>{R=d;w=innerWidth;draw()};
+if(window.__R)show(window.__R);else{const tm=setTimeout(()=>fail('인터넷 연결을 확인하고 새로고침해 주세요.'),15000);
+fetch('report.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{clearTimeout(tm);show(d)}).catch(()=>fail('잠시 뒤 새로고침해 주세요.'))}
+}
+</script></body></html>
