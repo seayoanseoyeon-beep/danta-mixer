@@ -4,3 +4,7 @@ fakes.json
 /report.json
 __pycache__/
 *.log
+lab/data/
+.venv/
+keys.json
+token_*.json

@@ -12,7 +12,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -26,11 +26,33 @@ jobs:
       - name: 손잡이 화면 자료
         run: python mixer.py
       - run: cp app.json report.json site/
+      - name: 작업실 자료 이어받기
+        uses: actions/cache/restore@v4
+        with:
+          path: lab/data
+          key: lab-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: lab-
+      - name: 작업실 수집과 계산
+        id: lab
+        continue-on-error: true
+        timeout-minutes: 40
+        working-directory: lab
+        run: |
+          python collect.py
+          python export.py ../site/lab.json
+          python pack.py
+          cp web/index.html ../site/lab.html
+      - name: 작업실 자료 쌓기
+        if: always() && steps.lab.outcome != 'skipped'
+        uses: actions/cache/save@v4
+        with:
+          path: lab/data
+          key: lab-${{ github.run_id }}-${{ github.run_attempt }}
       - name: 기록 남기기
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state.json site/app.json site/report.json
+          git add state.json site/app.json site/report.json site/lab.json site/lab.html site/danta-lab.zip
           git commit -m "자료 갱신 $(TZ=Asia/Seoul date +%F)" || true
           git pull --rebase && git push
       - uses: actions/configure-pages@v5
