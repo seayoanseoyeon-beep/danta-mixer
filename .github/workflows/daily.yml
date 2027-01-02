@@ -41,7 +41,9 @@ jobs:
           python collect.py
           python export.py ../site/lab.json
           python pack.py
+          python forward.py ../site/forward.json
           cp web/index.html ../site/lab.html
+          cp web/PretendardVariable.woff2 ../site/
       - name: 작업실 자료 쌓기
         if: always() && steps.lab.outcome != 'skipped'
         uses: actions/cache/save@v4
@@ -52,7 +54,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state.json site/app.json site/report.json site/lab.json site/lab.html site/danta-lab.zip
+          git add state.json site/app.json site/report.json site/lab.json site/lab.html site/danta-lab.zip site/forward.json
           git commit -m "자료 갱신 $(TZ=Asia/Seoul date +%F)" || true
           git pull --rebase && git push
       - uses: actions/configure-pages@v5

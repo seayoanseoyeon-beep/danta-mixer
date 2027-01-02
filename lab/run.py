@@ -1,9 +1,9 @@
 """단타 작업실 실행. 이 PC 안에서만 열리는 화면을 띄운다.  python run.py"""
-import http.server, json, os, sys, threading, time, traceback, webbrowser
+import http.server, json, urllib.parse, os, sys, threading, time, traceback, webbrowser
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-import collect as K, store, quality, backtest as B, broker, auto, checks
-PORT=int(os.environ.get('LAB_PORT','8765')); WEB=os.path.join(K.HERE,'web'); AUTO=auto.Auto(); CL=threading.Lock()
-TYPE={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'}
+import collect as K, store, quality, backtest as B, broker, auto, checks, trade, forward
+PORT=int(os.environ.get('LAB_PORT','8765')); WEB=os.path.join(K.HERE,'web'); AUTO=auto.Auto(); DESK=trade.Desk(AUTO); CL=threading.Lock()
+TYPE={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.woff2':'font/woff2'}
 def state():
     return dict(live=True,now=K.now().isoformat(timespec='seconds'),keys=broker.masked(),conn=K.rd('conn.json',{}) or {},progress=K.PROG.view(),quality=K.rd('quality.json',None),history=(K.rd('history.json',[]) or [])[-14:],settings=auto.settings(),stop=auto.STOP(),beat=AUTO.beat,strategies=auto.strategies(),book=auto.book(),decisions=(K.rd('decisions.json',[]) or [])[-60:][::-1],logs=auto.logs(200),sectors=sorted((K.rd('groups.json',{}) or {}).get('industry',{})),board=checks.board(),base=B.BASE,effects=K.rd('effects.json',None),errs=[[k,c,f] for k,(c,f) in broker.ERR.items()])
 def collect(x):
@@ -49,7 +49,7 @@ def summary(x):
         r=c[k]['r'] if c.get(k,{}).get('t')==t else B.run(v['P'],True)
         out[k]={'t':t,'r':{q:r.get(q) for q in ('n','win','avg','payoff','mdd','total','permonth','hit','hitbase','front','back','error')}}
     K.wr('summary.json',out); return {k:v['r'] for k,v in out.items()}
-POST={'summary':summary,'quality':lambda x:quality.check(),'collect':collect,'collect/stop':lambda x:(setattr(K.PROG,'stop',True),{'ok':True})[1],'backtest':B.run,'diagnose':B.diagnose,'compare':B.compare,'effects':lambda x:{'rows':B.effects()},'keys':setkeys,'keys/delete':delkeys,'connect':connect,'settings':setting,'stop':stopfile,'strategy':strat,'check':check,'resolve':resolve,'explain':explain,'gates':lambda x:auto.gates(),'checklist':lambda x:checks.checklist()}
+POST={'order':DESK.order,'cancel':DESK.cancel,'guard':DESK.guard,'watch':DESK.setwatch,'summary':summary,'quality':lambda x:quality.check(),'collect':collect,'collect/stop':lambda x:(setattr(K.PROG,'stop',True),{'ok':True})[1],'backtest':B.run,'diagnose':B.diagnose,'compare':B.compare,'effects':lambda x:{'rows':B.effects()},'keys':setkeys,'keys/delete':delkeys,'connect':connect,'settings':setting,'stop':stopfile,'strategy':strat,'check':check,'resolve':resolve,'explain':explain,'gates':lambda x:auto.gates(),'checklist':lambda x:checks.checklist()}
 HEAVY={'summary','quality','backtest','diagnose','compare','effects','checklist'}
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(s,*a): pass
@@ -58,10 +58,17 @@ class H(http.server.BaseHTTPRequestHandler):
         b=body if isinstance(body,bytes) else json.dumps(body,ensure_ascii=False).encode(); s.send_response(code); s.send_header('Content-Type',t); s.send_header('Content-Length',str(len(b))); s.send_header('Cache-Control','no-store'); s.send_header('X-Content-Type-Options','nosniff'); s.send_header('X-Frame-Options','DENY'); s.end_headers(); s.wfile.write(b)
     def do_GET(s):
         if not s.ok_host(): return s.send(403,{'error':'이 PC에서만 열 수 있습니다.'})
-        u=s.path.split('?')[0]
+        u,_,qs=s.path.partition('?'); a=dict(urllib.parse.parse_qsl(qs)); c=''.join(x for x in a.get('c','') if x.isalnum())[:6]
+        try:
+            if u=='/api/live': return s.send(200,DESK.live(c))
+            if u=='/api/chart': return s.send(200,DESK.chart(c,a.get('tf') if a.get('tf') in ('1','5','15','d') else '1'))
+            if u=='/api/names': return s.send(200,DESK.names())
+            if u=='/api/forward': return s.send(200,forward.fetch())
+        except BrokenPipeError: return
+        except Exception as e: return s.send(502,{'error':'시세를 받지 못했습니다. 인터넷 연결을 확인해 주세요.','why':type(e).__name__})
         if u=='/api/state': return s.send(200,state())
         if u=='/api/progress': return s.send(200,K.PROG.view())
-        f=os.path.basename(u) or 'index.html'; q=os.path.join(WEB,f); e=os.path.splitext(f)[1]
+        f=os.path.basename(u) or 'trade.html'; q=os.path.join(WEB,f); e=os.path.splitext(f)[1]
         if e in TYPE and os.path.isfile(q): return s.send(200,open(q,'rb').read(),TYPE[e])
         s.send(404,{'error':'없는 주소입니다.'})
     def do_POST(s):
@@ -77,11 +84,16 @@ class H(http.server.BaseHTTPRequestHandler):
             s.send(200,r)
         except BrokenPipeError: pass
         except Exception as e: traceback.print_exc(); auto.log('오류',n,f'{type(e).__name__}: {e}'); s.send(500,{'error':f'{type(e).__name__}: {e}'})
+def warm():
+    """켜자마자 전략 성적을 미리 계산해 둔다."""
+    try:
+        with CL: summary({})
+    except Exception as e: auto.log('오류','전략 성적',f'{type(e).__name__}: {e}')
 def main():
     os.makedirs(K.DATA,exist_ok=True)
     try: srv=http.server.ThreadingHTTPServer(('127.0.0.1',PORT),H)
     except OSError: print('이미 켜져 있습니다. 열려 있는 화면을 쓰세요.'); webbrowser.open(f'http://127.0.0.1:{PORT}/'); return
-    AUTO.start(); print(f'단타 작업실이 켜졌습니다. http://127.0.0.1:{PORT}/\n이 창을 닫으면 자동매매도 멈춥니다.')
+    AUTO.start(); DESK.start(); threading.Thread(target=warm,daemon=True).start(); print(f'단타 작업실이 켜졌습니다. http://127.0.0.1:{PORT}/\n이 창을 닫으면 자동매매도 멈춥니다.')
     if '--no-open' not in sys.argv: webbrowser.open(f'http://127.0.0.1:{PORT}/')
     try: srv.serve_forever()
     except KeyboardInterrupt: pass

@@ -2,12 +2,12 @@
 import datetime as dt, json, os, threading, time
 import numpy as np
 import collect as K, broker, store, backtest as B
-DEF=dict(on=False,strategy='breakflow',won=500000,slots=10,loss=2.0,collect='05:40',auto_collect=True); LOG=threading.Lock()
+DEF=dict(on=False,strategy='breakflow',won=500000,slots=10,loss=2.0,collect='05:40',auto_collect=True,streak=3,drift=.35,mstop=3.,mtarget=6.,watch=[]); LOG=threading.Lock(); SOLD={}; LK=threading.RLock()   # LK: 자동매매와 손절 감시가 같은 종목을 두 번 팔지 않게 한다
 STOP=lambda:os.path.exists(os.path.join(K.DATA,'STOP'))
 def settings(): return {**DEF,**(K.rd('settings.json',{}) or {})}
 def set_(x):
     s=settings()
-    for k,f in (('on',bool),('strategy',str),('won',lambda v:min(max(int(float(v)),10000),100000000)),('slots',lambda v:min(max(int(float(v)),1),30)),('loss',lambda v:min(max(float(v),.1),20)),('auto_collect',bool)):
+    for k,f in (('on',bool),('strategy',str),('won',lambda v:min(max(int(float(v)),10000),100000000)),('slots',lambda v:min(max(int(float(v)),1),30)),('loss',lambda v:min(max(float(v),.1),20)),('auto_collect',bool),('streak',lambda v:min(max(int(float(v)),0),20)),('drift',lambda v:min(max(float(v),.05),5)),('mstop',lambda v:min(max(float(v),0),30)),('mtarget',lambda v:min(max(float(v),0),100)),('watch',lambda v:[c for c in dict.fromkeys(map(str,v)) if c.isalnum() and len(c)==6][:30])):
         if k in x: s[k]=f(x[k])
     K.wr('settings.json',s); return s
 def log(kind,title,msg='',**k):
@@ -31,6 +31,14 @@ def logs(n=400):
     return out[::-1][:n]
 def strategies(): return {**{k:dict(name=n,desc=d,P=B.params(p),preset=True) for k,n,d,p in B.PRESET},**(K.rd('strategies.json',{}) or {})}
 book=lambda:K.rd('book.json',None) or {'open':{},'done':[],'days':[]}
+guards=lambda:K.rd('guard.json',{}) or {}
+def streak(b,d):
+    """오늘 연달아 잃은 횟수"""
+    n=0
+    for x in reversed(b['done']):
+        if x['out']!=d or x['net']>=0: break
+        n+=1
+    return n
 def trading_day(d): return d.weekday()<5
 def gates(live=False):
     """주문까지 가는 길목. 위에서부터 하나라도 막히면 그날은 관망한다."""
@@ -63,6 +71,8 @@ class Auto(threading.Thread):
                 if time.time()-s.err.get(m,0)>600: s.err[m]=time.time(); log('오류','자동매매',m)
             time.sleep(20)
     def once(s):
+        with LK: s._once()
+    def _once(s):
         n=K.now(); s.beat=n.isoformat(timespec='seconds'); c=settings(); hm=n.strftime('%H:%M'); d=n.strftime('%Y%m%d')
         if c['auto_collect'] and trading_day(n.date()) and '05:40'<=hm<'08:30' and s.col!=d and not K.PROG.running:
             h=K.rd('history.json',[]) or []; s.col=d
@@ -88,6 +98,7 @@ class Auto(threading.Thread):
         bal=k.balance(); have={h['code']:h for h in bal['have']}
         if not s.halt and s.start_eq and bal['total']<s.start_eq*(1-c['loss']/100): s.halt=True; s.note('오늘','매수 멈춤',f"하루 손실 한도 {c['loss']}%에 닿았습니다."); s.wait=[]
         if STOP() and s.wait: s.note('오늘','매수 멈춤','멈춤 단추가 눌렸습니다.'); s.wait=[]
+        if c['streak'] and streak(b,d)>=c['streak'] and s.wait: s.note('오늘','매수 멈춤',f"{c['streak']}번 연달아 잃어 오늘은 새로 사지 않습니다."); s.wait=[]
         for x in list(s.wait):
             s.wait.remove(x)
             if x['code'] in have: s.note(x['name'],'건너뜀','이미 가지고 있습니다.'); continue
@@ -101,11 +112,14 @@ class Auto(threading.Thread):
             try: no=k.order('buy',x['code'],m)
             except broker.KisError as e: log('오류',f"{x['name']} 매수",e); s.note(x['name'],'주문 실패',str(e)); continue
             b['open'][x['code']]=dict(name=x['name'],qty=m,price=q['now'],day=d,strategy=s.strat['name'],P={z:s.strat['P'][z] for z in ('stop','target','hold','trail')}); K.wr('book.json',b); bal['cash']-=m*q['now']; s.note(x['name'],'매수',f"{s.strat['name']} 조건 통과"); log('주문',f"{x['name']} 매수",f"{m}주 · 약 {q['now']:,.0f}원 · 주문번호 {no}")
+        gd=guards()
         for code,h in list(b['open'].items()):
             if code not in have:
                 if h['day']!=d: b['open'].pop(code); K.wr('book.json',b); log('주문',f"{h['name']} 정리",'계좌에 없어 보유 목록에서 뺐습니다.')
                 continue
-            P=h['P']; a=have[code]['price'] or h['price']; px=k.price(code)['now']; r=px/a-1; held=b['days'].index(d)-b['days'].index(h['day']) if h['day'] in b['days'] else 0; why=''
+            P=dict(h['P']); 
+            if code in gd: P['stop']=P['target']=0   # 화면에서 직접 그은 선이 있으면 그 선을 따른다
+            a=have[code]['price'] or h['price']; px=k.price(code)['now']; r=px/a-1; held=b['days'].index(d)-b['days'].index(h['day']) if h['day'] in b['days'] else 0; why=''
             if P['stop'] and r<=-P['stop']/100: why='손절'
             elif P['target'] and r>=P['target']/100: why='익절'
             elif hm>='15:12' and held>=P['hold']-1: why='기간 끝'
@@ -115,4 +129,4 @@ class Auto(threading.Thread):
             if why:
                 try: no=k.order('sell',code,have[code]['qty'])
                 except broker.KisError as e: log('오류',f"{h['name']} 매도",e); continue
-                b['open'].pop(code); cost=2*B.FEE+B.TAX; b['done'].append(dict(h,code=code,buy=a,sell=px,out=d,net=round(r-cost,4),why=why)); K.wr('book.json',b); log('주문',f"{h['name']} 매도",f"{have[code]['qty']}주 · {why} · {(r-cost)*100:+.1f}% · 주문번호 {no}")
+                SOLD[code]=have[code]['qty']; b['open'].pop(code); cost=2*B.FEE+B.TAX; b['done'].append(dict(h,code=code,buy=a,sell=px,out=d,net=round(r-cost,4),why=why)); K.wr('book.json',b); log('주문',f"{h['name']} 매도",f"{have[code]['qty']}주 · {why} · {(r-cost)*100:+.1f}% · 주문번호 {no}")

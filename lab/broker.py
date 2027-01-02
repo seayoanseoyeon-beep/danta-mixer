@@ -79,14 +79,25 @@ class KIS:
         o=s.call('GET','/uapi/domestic-stock/v1/quotations/inquire-price','FHKST01010100',params={'FID_COND_MRKT_DIV_CODE':'J','FID_INPUT_ISCD':code})['output']; return {'now':float(o['stck_prpr']),'open':float(o['stck_oprc'])}
     def balance(s):
         j=s.call('GET','/uapi/domestic-stock/v1/trading/inquire-balance',BAL[s.env],params={'CANO':s.k['account'][:8],'ACNT_PRDT_CD':s.k['account'][8:],'AFHR_FLPR_YN':'N','OFL_YN':'','INQR_DVSN':'02','UNPR_DVSN':'01','FUND_STTL_ICLD_YN':'N','FNCG_AMT_AUTO_RDPT_YN':'N','PRCS_DVSN':'00','CTX_AREA_FK100':'','CTX_AREA_NK100':''}); o=j['output2'][0]
-        return {'total':float(o['tot_evlu_amt']),'cash':float(o['dnca_tot_amt']),'have':[dict(code=x['pdno'],name=x.get('prdt_name',''),qty=int(x['hldg_qty']),price=float(x['pchs_avg_pric'])) for x in j['output1'] if int(x['hldg_qty'])]}
-    def order(s,side,code,qty):
-        """시장가 주문. 모의투자에서만 된다."""
+        f=lambda n:float(o.get(n) or 0)   # 예수금은 이틀 뒤 정산될 금액을 쓴다. 오늘 산 만큼이 빠져 있다
+        return {'total':float(o['tot_evlu_amt']),'cash':f('prvs_rcdl_excc_amt') if o.get('prvs_rcdl_excc_amt') not in (None,'') else float(o['dnca_tot_amt']),'prev':f('bfdy_tot_asst_evlu_amt'),'have':[dict(code=x['pdno'],name=x.get('prdt_name',''),qty=int(x['hldg_qty']),price=float(x['pchs_avg_pric'])) for x in j['output1'] if int(x['hldg_qty'])]}
+    def lock(s):
         if s.env!='mock' or 'openapi.koreainvestment.com' in URL[s.env]: raise KisError('LOCK '+LOCK)
-        b=json.dumps({'CANO':s.k['account'][:8],'ACNT_PRDT_CD':s.k['account'][8:],'PDNO':code,'ORD_DVSN':'01','ORD_QTY':str(int(qty)),'ORD_UNPR':'0','EXCG_ID_DVSN_CD':'KRX'}); ex={}
+    def post(s,path,tr,body):
+        s.lock(); b=json.dumps({'CANO':s.k['account'][:8],'ACNT_PRDT_CD':s.k['account'][8:],**body}); ex={}
         try: ex={'hashkey':requests.post(URL[s.env]+'/uapi/hashkey',data=b,timeout=10,headers={'content-type':'application/json; charset=utf-8','appkey':s.k['appkey'],'appsecret':s.k['appsecret']}).json()['HASH']}
         except Exception: pass
-        return s.call('POST','/uapi/domestic-stock/v1/trading/order-cash',{'buy':'VTTC0012U','sell':'VTTC0011U'}[side],data=b,extra=ex)['output'].get('ODNO')
+        return s.call('POST',path,tr,data=b,extra=ex)['output']
+    def order(s,side,code,qty,price=None):
+        """price가 없으면 시장가, 있으면 지정가. 모의투자에서만 된다."""
+        return s.post('/uapi/domestic-stock/v1/trading/order-cash',{'buy':'VTTC0012U','sell':'VTTC0011U'}[side],{'PDNO':code,'ORD_DVSN':'00' if price else '01','ORD_QTY':str(int(qty)),'ORD_UNPR':str(int(price or 0)),'EXCG_ID_DVSN_CD':'KRX'}).get('ODNO')
+    def cancel(s,no,org):
+        return s.post('/uapi/domestic-stock/v1/trading/order-rvsecncl','VTTC0013U',{'KRX_FWDG_ORD_ORGNO':org,'ORGN_ODNO':no,'ORD_DVSN':'00','RVSE_CNCL_DVSN_CD':'02','ORD_QTY':'0','ORD_UNPR':'0','QTY_ALL_ORD_YN':'Y','EXCG_ID_DVSN_CD':'KRX'}).get('ODNO')
+    def orders(s,done=False,code=''):
+        """오늘 주문. done이면 체결된 것, 아니면 아직 기다리는 것"""
+        d=K.now().strftime('%Y%m%d'); j=s.call('GET','/uapi/domestic-stock/v1/trading/inquire-daily-ccld',{'mock':'VTTC0081R','real':'TTTC0081R'}[s.env],params={'CANO':s.k['account'][:8],'ACNT_PRDT_CD':s.k['account'][8:],'INQR_STRT_DT':d,'INQR_END_DT':d,'SLL_BUY_DVSN_CD':'00','PDNO':code,'CCLD_DVSN':'01' if done else '02','INQR_DVSN':'00','INQR_DVSN_3':'00','ORD_GNO_BRNO':'','ODNO':'','INQR_DVSN_1':'','CTX_AREA_FK100':'','CTX_AREA_NK100':'','EXCG_ID_DVSN_CD':'KRX'}); f=lambda x,n:float(x.get(n) or 0)
+        L=[dict(no=x['odno'],org=x.get('ord_gno_brno',''),code=x['pdno'],name=x.get('prdt_name',''),side='sell' if x['sll_buy_dvsn_cd']=='01' else 'buy',qty=int(f(x,'ord_qty')),price=f(x,'ord_unpr'),left=int(f(x,'rmn_qty')),filled=int(f(x,'tot_ccld_qty')),avg=f(x,'avg_prvs'),at=x.get('ord_tmd','')) for x in j.get('output1',[]) if x.get('cncl_yn')!='Y']
+        return L if done else [x for x in L if x['left']>0]
 _C={}
 def client(env):
     if env not in _C: _C[env]=KIS(env)
